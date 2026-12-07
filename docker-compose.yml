@@ -1,0 +1,19 @@
+# docker compose up -d, then publish to srt://<host>:9000 from OBS or ffmpeg
+# and open http://<host>:8083. Host networking lets WebRTC use any UDP port;
+# on Docker Desktop (macOS, Windows) use the ports variant below instead.
+services:
+  srttowebrtc:
+    build: .
+    image: srttowebrtc
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./config.json:/app/config.json:ro
+    # Without host networking, set "webrtc_port": 8443 and the host's
+    # public IP in "ice_candidates" in config.json, then:
+    # network_mode: bridge
+    # ports:
+    #   - "8083:8083"
+    #   - "8443:8443/udp"
+    #   - "8443:8443/tcp"
+    #   - "9000:9000/udp"
