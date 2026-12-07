@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/datarhei/gosrt v0.11.0
-	github.com/deepch/vdk v0.0.35-0.20261207102247-cdaf24b20fda
+	github.com/deepch/vdk v0.0.35-0.20261207105828-abffa0166040
 	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/webrtc/v4 v4.2.29
 )
