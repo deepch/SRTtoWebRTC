@@ -13,8 +13,6 @@ import (
 	"strings"
 
 	"github.com/deepch/vdk/format/srt"
-
-	"github.com/deepch/SRTtoWebRTC/internal/source"
 )
 
 // Config is the content of config.json.
@@ -112,7 +110,7 @@ func (c *Config) Normalize() error {
 		}
 		if strings.TrimSpace(s.URL) == "" {
 			errs = append(errs, fmt.Errorf("config: stream %q has no url", name))
-		} else if mode, err := source.Mode(s.URL); err != nil {
+		} else if mode, err := Mode(s.URL); err != nil {
 			errs = append(errs, fmt.Errorf("config: stream %q: %w", name, err))
 		} else if mode == srt.ModeListener {
 			// Two listeners cannot share a port.
@@ -139,4 +137,31 @@ func NormalizeAddr(addr string) string {
 		return ":" + addr
 	}
 	return addr
+}
+
+// ErrListener is returned for a listener URL where only a caller makes
+// sense: POST /stream must not open ports on the server.
+var ErrListener = errors.New("mode=listener is only allowed for streams in config.json")
+
+// Mode checks an srt:// URL and returns its connection mode, srt.ModeCaller
+// or srt.ModeListener, as format/srt reads the mode= key.
+func Mode(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("%s: not a URL", srt.RedactURL(rawURL))
+	}
+	if u.Scheme != "srt" {
+		return "", fmt.Errorf("%s is not an srt:// URL", srt.RedactURL(rawURL))
+	}
+	if u.Host == "" || u.Port() == "" {
+		return "", fmt.Errorf("%s: need host:port, or :port for a listener", srt.RedactURL(rawURL))
+	}
+	switch m := u.Query().Get("mode"); m {
+	case "", srt.ModeCaller, "client":
+		return srt.ModeCaller, nil
+	case srt.ModeListener, "server":
+		return srt.ModeListener, nil
+	default:
+		return "", fmt.Errorf("%s: mode %q, use caller or listener", srt.RedactURL(rawURL), m)
+	}
 }

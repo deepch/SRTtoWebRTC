@@ -120,3 +120,27 @@ func TestShippedConfigIsValid(t *testing.T) {
 		t.Fatalf("config.json: %v %v", err, warnings)
 	}
 }
+
+func TestMode(t *testing.T) {
+	for in, want := range map[string]string{
+		"srt://cam:9000":                       "caller",
+		"srt://cam:9000?mode=caller":           "caller",
+		"srt://cam:9000?mode=client":           "caller",
+		"srt://:9000?mode=listener":            "listener",
+		"srt://0.0.0.0:9000?mode=server":       "listener",
+		"srt://cam:9000?streamid=a&latency=80": "caller",
+	} {
+		if got, err := Mode(in); err != nil || got != want {
+			t.Errorf("Mode(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"rtsp://cam/1", "srt://cam", "srt://cam:9000?mode=rendezvous", "::"} {
+		if _, err := Mode(in); err == nil {
+			t.Errorf("Mode(%q): no error", in)
+		}
+	}
+	// Errors must not leak the passphrase.
+	if _, err := Mode("srt://cam?passphrase=topsecret123"); err == nil || strings.Contains(err.Error(), "topsecret123") {
+		t.Fatalf("err = %v", err)
+	}
+}

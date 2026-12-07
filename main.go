@@ -19,10 +19,10 @@ import (
 	"github.com/pion/ice/v4"
 
 	"github.com/deepch/vdk/av/relay"
+	"github.com/deepch/vdk/format/srt"
 
 	"github.com/deepch/SRTtoWebRTC/internal/config"
 	"github.com/deepch/SRTtoWebRTC/internal/server"
-	"github.com/deepch/SRTtoWebRTC/internal/source"
 )
 
 //go:embed web
@@ -44,7 +44,10 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	hub := relay.NewHub(ctx, relay.Options{Dial: source.Dialer(ctx)})
+	hub := relay.NewHub(ctx, relay.Options{
+		Dial: dialer(ctx),
+		Logf: logf,
+	})
 	for name, s := range cfg.Streams {
 		if err := hub.Add(name, relay.Config{URL: s.URL, OnDemand: s.OnDemand, DisableAudio: s.DisableAudio, Debug: s.Debug, MaxViewers: s.MaxViewers}); err != nil {
 			return err
@@ -98,6 +101,44 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	err = httpSrv.Shutdown(shutdownCtx)
 	hub.Wait()
 	return err
+}
+
+// logf logs relay events. A stream opened by URL is named by that URL, so
+// its passphrase is hidden.
+func logf(format string, args ...any) {
+	for i, a := range args {
+		if s, ok := a.(string); ok {
+			args[i] = srt.RedactURL(s)
+		}
+	}
+	log.Printf(format, args...)
+}
+
+// dialer is relay.DialSRT that gives up when ctx ends: a listener waiting
+// for a publisher would otherwise hold the shutdown for up to 30 s.
+func dialer(ctx context.Context) relay.Dialer {
+	return func(cfg relay.Config) (relay.Source, error) {
+		type result struct {
+			src relay.Source
+			err error
+		}
+		done := make(chan result, 1)
+		go func() {
+			src, err := relay.DialSRT(cfg)
+			done <- result{src, err}
+		}()
+		select {
+		case r := <-done:
+			return r.src, r.err
+		case <-ctx.Done():
+			go func() {
+				if r := <-done; r.src != nil {
+					r.src.Close()
+				}
+			}()
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // loadConfig reads -config, or builds a config from flags when the default

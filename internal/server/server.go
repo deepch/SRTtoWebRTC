@@ -25,7 +25,7 @@ import (
 	"github.com/pion/ice/v4"
 	pion "github.com/pion/webrtc/v4"
 
-	"github.com/deepch/SRTtoWebRTC/internal/source"
+	"github.com/deepch/SRTtoWebRTC/internal/config"
 )
 
 // Options configure the server.
@@ -263,9 +263,9 @@ func (s *Server) byURL(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
 		return
 	}
-	if mode, err := source.Mode(u); err != nil || mode != srt.ModeCaller {
+	if mode, err := config.Mode(u); err != nil || mode != srt.ModeCaller {
 		if err == nil {
-			err = source.ErrListener
+			err = config.ErrListener
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

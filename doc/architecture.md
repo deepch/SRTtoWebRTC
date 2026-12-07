@@ -64,12 +64,11 @@ dominated by SRTP encryption, which is per viewer.
 flowchart TD
     main["main.go<br/>flags, signals, wiring"]
     config["internal/config<br/>config.json: parse, defaults, validation"]
-    source["internal/source<br/>SRT source for av/relay"]
     server["internal/server<br/>pages, signalling API, CORS, Forward"]
     web["web/<br/>templates, app.js, Tailwind CSS<br/>(embedded with go:embed)"]
 
     subgraph vdk["github.com/deepch/vdk"]
-        stream["av/relay<br/>Hub, Stream, Viewer"]
+        stream["av/relay<br/>Hub, Stream, Viewer,<br/>DialSRT source"]
         srt["format/srt<br/>SRT caller/listener (gosrt),<br/>MPEG-TS demuxer"]
         pubsub["av/pubsub<br/>GOP-aware packet queue"]
         webrtc["format/webrtcv4<br/>pion/webrtc v4 muxer"]
@@ -78,10 +77,7 @@ flowchart TD
 
     main --> config
     main --> stream
-    main --> source
-    config --> source
-    source --> stream
-    source --> srt
+    stream --> srt
     main --> server
     server --> stream
     server --> web
@@ -94,15 +90,14 @@ flowchart TD
 | Package | Owns | Does not know about |
 |---|---|---|
 | `internal/config` | the JSON file, defaults, validation (srt:// URLs, one listener per port), unknown-key warnings | streams, HTTP |
-| `internal/source` | dialing or listening with vdk `format/srt`, mapping it onto `relay.Source`, passphrase redaction | WebRTC, HTTP |
-| vdk `av/relay` | sessions, reconnects, on-demand start and stop, the GOP cache, viewers | SRT, WebRTC, HTTP |
+| vdk `av/relay` | SRT sessions (`DialSRT`: caller or listener via `format/srt`), reconnects, on-demand start and stop, the GOP cache, viewers | WebRTC, HTTP |
 | `internal/server` | routes, templates, CORS, one muxer per peer, the viewer limit | SRT |
-| `main.go` | flags, the single-port ICE listener, graceful shutdown | — |
+| `main.go` | flags, the single-port ICE listener, graceful shutdown (abandons a listener still waiting for a publisher) | — |
 
 `av/relay` hands out `av.Packet`s and `av.CodecData`; any muxer that
 accepts them could replace WebRTC, and any source that implements
-`relay.Source` could replace SRT. RTSPtoWebRTC uses the same package with
-its built-in RTSP source; this project only plugs in a different `Dial`.
+`relay.Source` could replace SRT. RTSPtoWebRTC uses the same package;
+the hub picks `DialSRT` for `srt://` URLs and `DialRTSP` for the rest.
 
 ## Starting playback
 
@@ -277,9 +272,9 @@ the media.
 
 | What | Value | Where |
 |---|---|---|
-| SRT handshake as a caller | 3 s | `internal/source.DialTimeout` |
-| listener waits for a publisher, then listens again | 30 s | `internal/source.ListenTimeout` |
-| SRT read; wait for SPS/PPS after connecting | 10 s | `internal/source.ReadTimeout` |
+| SRT handshake as a caller | 3 s | vdk `av/relay/srt.go` |
+| listener waits for a publisher, then listens again | 30 s | vdk `av/relay/srt.go` |
+| SRT read; wait for SPS/PPS after connecting | 10 s | vdk `av/relay/srt.go` |
 | reconnect after a failure | 1 s | `relay.Options.RetryDelay` |
 | source silent, reconnect | 20 s | `relay.Options.PacketTimeout` |
 | on-demand stream idle, disconnect | 20 s | `relay.Options.IdleTimeout` |

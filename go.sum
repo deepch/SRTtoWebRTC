@@ -2,8 +2,8 @@ github.com/benburkert/openpgp v0.0.0-20160410205803-c2471f86866c h1:8XZeJrs4+ZYh
 github.com/benburkert/openpgp v0.0.0-20160410205803-c2471f86866c/go.mod h1:x1vxHcL/9AVzuk5HOloOEPrtJY0MaalYr78afXZ+pWI=
 github.com/datarhei/gosrt v0.11.0 h1:g3dGowSxrD1Oxr0Us6/w7x9bqzHHjBYu+EA3tNrhDeg=
 github.com/datarhei/gosrt v0.11.0/go.mod h1:F5B25N3CFf68K4igNLQ1iARcKDbkv8riymjT8l5cbLg=
-github.com/deepch/vdk v0.0.35-0.20261207092932-aa94203b1519 h1:WL9+kyLNO4o8SencvBvzUSx7P2cGSp3j8/w72dqyuMo=
-github.com/deepch/vdk v0.0.35-0.20261207092932-aa94203b1519/go.mod h1:UlzsEG7T9sYYA5HhauNHaIj9qgeDWsXo0o5VdaWjwx0=
+github.com/deepch/vdk v0.0.35-0.20261207102247-cdaf24b20fda h1:fAr1zeW+JpRZPJZFCpjxdnz1uALvLRQCaseq19x9Qb0=
+github.com/deepch/vdk v0.0.35-0.20261207102247-cdaf24b20fda/go.mod h1:UlzsEG7T9sYYA5HhauNHaIj9qgeDWsXo0o5VdaWjwx0=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
 github.com/pion/datachannel v1.6.4 h1:yFynqnFQ2Z+R01+kJmcU6SAMemRst972ZjKJVtb8/4Y=

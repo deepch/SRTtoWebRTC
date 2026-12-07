@@ -150,16 +150,16 @@ flowchart LR
 [doc/architecture.md](doc/architecture.md) has the sequence, lifecycle and
 network diagrams.
 
-The code is four packages:
+The code is three packages:
 
 | Package | Job |
 |---|---|
 | `internal/config` | `config.json`: parse, defaults, validation |
-| `internal/source` | SRT caller/listener (vdk `format/srt`) as an `av/relay` source |
-| vdk `av/relay` | sessions, reconnects, fan-out to viewers (vdk `av/pubsub`) |
+| vdk `av/relay` | SRT sessions (`relay.DialSRT`, vdk `format/srt`), reconnects, fan-out to viewers (vdk `av/pubsub`) |
 | `internal/server` | pages, signalling API, CORS, packets → vdk `webrtcv4` muxer |
 
-`main.go` wires them together and handles flags and shutdown.
+`main.go` wires them together and handles flags and shutdown (a listener
+still waiting for a publisher is abandoned at once).
 
 ## Configuration
 

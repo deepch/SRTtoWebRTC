@@ -1,9 +1,10 @@
-package source
+package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"strings"
@@ -15,33 +16,6 @@ import (
 	"github.com/deepch/vdk/av"
 	"github.com/deepch/vdk/av/relay"
 )
-
-func TestMode(t *testing.T) {
-	for in, want := range map[string]string{
-		"srt://cam:9000":                       "caller",
-		"srt://cam:9000?mode=caller":           "caller",
-		"srt://cam:9000?mode=client":           "caller",
-		"srt://:9000?mode=listener":            "listener",
-		"srt://0.0.0.0:9000?mode=server":       "listener",
-		"srt://cam:9000?streamid=a&latency=80": "caller",
-	} {
-		if got, err := Mode(in); err != nil || got != want {
-			t.Errorf("Mode(%q) = %q, %v; want %q", in, got, err, want)
-		}
-	}
-	for _, in := range []string{"rtsp://cam/1", "srt://cam", "srt://cam:9000?mode=rendezvous", "::"} {
-		if _, err := Mode(in); err == nil {
-			t.Errorf("Mode(%q): no error", in)
-		}
-	}
-}
-
-func TestRedact(t *testing.T) {
-	got := Redact("srt://cam:9000?streamid=a&passphrase=topsecret123")
-	if strings.Contains(got, "topsecret123") || !strings.Contains(got, "streamid=a") {
-		t.Fatalf("Redact = %q", got)
-	}
-}
 
 func freeUDPPort(t *testing.T) int {
 	t.Helper()
@@ -56,8 +30,7 @@ func freeUDPPort(t *testing.T) int {
 // publish plays the clip into addr like ffmpeg or OBS would: an SRT
 // caller sending 7 TS packets per SRT packet. It retries until the
 // listener is up.
-func publish(t *testing.T, addr, passphrase string, data []byte) <-chan error {
-	t.Helper()
+func publish(addr, passphrase string, data []byte) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		cfg := gosrt.DefaultConfig()
@@ -94,10 +67,9 @@ func publish(t *testing.T, addr, passphrase string, data []byte) <-chan error {
 	return done
 }
 
-// TestListener is the OBS/ffmpeg case: the server listens, a publisher
-// pushes H.264 + AAC in MPEG-TS, the relay source delivers frames and
-// then the stop signal.
-func TestListener(t *testing.T) {
+// The OBS/ffmpeg case end to end: the server listens, a publisher pushes
+// H.264 + AAC in MPEG-TS, the source delivers frames and then stops.
+func TestSRTListener(t *testing.T) {
 	if testing.Short() {
 		t.Skip("SRT over UDP loopback")
 	}
@@ -107,9 +79,9 @@ func TestListener(t *testing.T) {
 	}
 	port := freeUDPPort(t)
 	const pass = "srt-to-webrtc-test"
-	published := publish(t, fmt.Sprintf("127.0.0.1:%d", port), pass, data)
+	published := publish(fmt.Sprintf("127.0.0.1:%d", port), pass, data)
 	url := fmt.Sprintf("srt://127.0.0.1:%d?mode=listener&streamid=live&passphrase=%s&latency=120", port, pass)
-	src, err := Dial(context.Background(), relay.Config{URL: url})
+	src, err := dialer(context.Background())(relay.Config{URL: url})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +92,7 @@ func TestListener(t *testing.T) {
 	}
 	var video, keys int
 	deadline := time.After(10 * time.Second)
+loop:
 	for {
 		select {
 		case pkt := <-src.Packets():
@@ -129,15 +102,13 @@ func TestListener(t *testing.T) {
 					keys++
 				}
 			}
-			continue
 		case sig := <-src.Signals():
-			if sig != relay.SignalStop {
-				continue
+			if sig == relay.SignalStop {
+				break loop
 			}
 		case <-deadline:
 			t.Fatal("no stop signal")
 		}
-		break
 	}
 	if video < 10 || keys == 0 {
 		t.Fatalf("video packets %d, key frames %d", video, keys)
@@ -148,12 +119,12 @@ func TestListener(t *testing.T) {
 }
 
 // A listener still waiting for a publisher gives up when the server stops.
-func TestDialCancel(t *testing.T) {
+func TestDialerCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	url := fmt.Sprintf("srt://127.0.0.1:%d?mode=listener", freeUDPPort(t))
 	errc := make(chan error, 1)
 	go func() {
-		_, err := Dial(ctx, relay.Config{URL: url})
+		_, err := dialer(ctx)(relay.Config{URL: url})
 		errc <- err
 	}()
 	time.Sleep(200 * time.Millisecond)
@@ -164,17 +135,18 @@ func TestDialCancel(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("Dial did not return after cancel")
+		t.Fatal("dial did not return after cancel")
 	}
 }
 
-func TestDialCallerRefused(t *testing.T) {
-	if testing.Short() {
-		t.Skip("SRT over UDP loopback")
-	}
-	url := fmt.Sprintf("srt://127.0.0.1:%d?passphrase=secret1234567", freeUDPPort(t))
-	_, err := Dial(context.Background(), relay.Config{URL: url})
-	if err == nil || strings.Contains(err.Error(), "secret1234567") {
-		t.Fatalf("err = %v", err)
+// Streams opened by URL are named by the URL; logs must not show its
+// passphrase.
+func TestLogfRedacts(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	logf("stream %q: %v", "srt://cam:9000?passphrase=topsecret123&latency=200", errors.New("down"))
+	if out := buf.String(); strings.Contains(out, "topsecret123") || !strings.Contains(out, "latency=200") || !strings.Contains(out, ": down") {
+		t.Fatalf("log = %q", out)
 	}
 }

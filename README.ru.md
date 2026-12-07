@@ -153,13 +153,12 @@ flowchart LR
 Схемы последовательности, жизненного цикла и сети — в
 [doc/architecture.md](doc/architecture.md).
 
-Код состоит из четырёх пакетов:
+Код состоит из трёх пакетов:
 
 | Пакет | Задача |
 |---|---|
 | `internal/config` | `config.json`: разбор, значения по умолчанию, проверка |
-| `internal/source` | SRT caller/listener (vdk `format/srt`) как источник `av/relay` |
-| vdk `av/relay` | сессии, переподключения, раздача зрителям (vdk `av/pubsub`) |
+| vdk `av/relay` | SRT-сессии (`relay.DialSRT`, vdk `format/srt`), переподключения, раздача зрителям (vdk `av/pubsub`) |
 | `internal/server` | страницы, API сигнализации, CORS, пакеты → муксер vdk `webrtcv4` |
 
 `main.go` связывает их, разбирает флаги и корректно завершает работу.
