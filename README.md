@@ -1,6 +1,14 @@
-**English** · [Русский](README.ru.md)
+**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md) · [Français](README.fr.md)
 
 # SRTtoWebRTC
+
+[![Go 1.26.0](https://img.shields.io/badge/Go-1.26.0-007d9c)](go.mod) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Guide](doc/guide.md) · [API](doc/api.md) · [Configuration](config.json) · [Compose](doc/compose.yaml) · [Source build](go.mod)
+
+**Media path** · SRT → MPEG-TS → WebRTC · H.264 / H.265
+
+Receive a publisher in listener mode or connect as a caller. Playback is video only.
 
 Watch SRT streams in a browser over WebRTC. One small Go binary, no ffmpeg,
 no GStreamer, no transcoding: H.264/H.265 from the MPEG-TS goes to the
@@ -84,7 +92,7 @@ The server listens and takes the first publisher whose `streamid` (when
 set) and `passphrase` match.
 
 ```json
-"studio": { "url": "srt://0.0.0.0:9000?mode=listener&streamid=studio&passphrase=change-me-please&latency=200" }
+{ "studio": { "url": "srt://0.0.0.0:9000?mode=listener&streamid=studio&passphrase=change-me-please&latency=200" } }
 ```
 
 **OBS Studio**: *Settings → Stream*, Service *Custom…*, Server
@@ -116,7 +124,7 @@ srt-live-transmit udp://:5000 "srt://:9001?mode=listener&latency=200"
 ```
 
 ```json
-"remote": { "url": "srt://10.0.0.5:9001?streamid=read:cam1&latency=200" }
+{ "remote": { "url": "srt://10.0.0.5:9001?streamid=read:cam1&latency=200" } }
 ```
 
 More (all URL keys, encoders, recipes): [guide](doc/guide.md#srt-urls).
@@ -268,3 +276,71 @@ H.264 + AAC MPEG-TS clip over SRT (gosrt over loopback) into a listener.
 
 MIT. Authors: [deepch](https://github.com/deepch) (streaming),
 [vdalex25](https://github.com/vdalex25) (web).
+
+## Local setup · Go 1.26.0+
+
+Use a test source you control. Keep credentials outside the checkout. Run one server at a time. Start the listener before publishing an MPEG-TS stream over SRT.
+
+```sh
+git clone https://github.com/deepch/SRTtoWebRTC.git
+cd SRTtoWebRTC
+go run . -config config.json
+```
+
+### Local sample · [config.json](config.json)
+
+```json
+{
+  "server": {
+    "http_port": ":8083",
+    "ice_servers": [
+      "stun:stun.l.google.com:19302"
+    ]
+  },
+  "streams": {
+    "live": {
+      "on_demand": false,
+      "disable_audio": true,
+      "url": "srt://0.0.0.0:9000?mode=listener&latency=200"
+    }
+  }
+}
+```
+
+```sh
+ffmpeg -re -f lavfi -i testsrc2=size=640x360:rate=25 -c:v libx264 -bf 0 -g 25 -f mpegts "srt://127.0.0.1:9000?mode=caller&pkt_size=1316"
+```
+
+Open the page below. Check the first keyframe, codec support and firewall rules if the player stays blank.
+
+<http://127.0.0.1:8083/stream/player/live> · [API](doc/api.md) `GET /stream/codec/live`
+
+Use H.264 with a short keyframe interval. For WebRTC, check ICE connectivity even when HTTP works.
+
+### Docker Compose · Linux
+
+Build the image locally. The Compose example uses host networking on Linux. Use a private network.
+
+```sh
+docker compose -f doc/compose.yaml up --build
+```
+
+In a container, loopback points to the container. For a source on the host, use a reachable address in a private copy of the configuration.
+
+For bridge networking, set the following fields under server and advertise a reachable host address in ice_candidates. `webrtc_port=8443`.
+
+```sh
+docker build -t srttowebrtc:local .
+docker run --rm -p 8083:8083 -p 8443:8443/udp -p 8443:8443/tcp -p 9000:9000/udp -v "$PWD/config.json:/app/config.json:ro" srttowebrtc:local
+```
+
+The UDP mapping for port 9000 is for listener mode. A caller opens an outbound connection instead.
+
+### Verify the checkout
+
+```sh
+go test -short ./...
+python3 .github/check_docs.py
+```
+
+Related projects · [RTSPtoWeb](https://github.com/deepch/RTSPtoWeb) · [RTSPtoWebRTC](https://github.com/deepch/RTSPtoWebRTC) · [vdk](https://github.com/deepch/vdk) · [MIT](LICENSE)
